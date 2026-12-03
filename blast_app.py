@@ -307,7 +307,11 @@ def render(*, dispatch, gh_get, gh_put, runs=None, logs=None, diagnostico=None,
                      help="As operadoras do de-para e o mercado. É o e-mail "
                           "rápido, de poucos minutos."):
             with st.spinner("disparando…"):
-                dispatch("completo", to, maquina=alvo)
+                # fase=1 EXPLICITA: com "auto" o PC roda as duas fases e manda
+                # dois e-mails, e o botao promete "o e-mail rapido". Sobrou de
+                # 04/10, quando o PC fazia tudo de proposito e nao havia o botao
+                # separado de coletar tudo (dono, 03/12/2026).
+                dispatch("completo", to, fase="1", maquina=alvo)
         if c2.button("🧹 Coletar tudo", key="bl_full",
                      help="Varre TODAS as operadoras do painel e puxa faixa "
                           "etária, sexo e UF. É o que atualiza a base completa "

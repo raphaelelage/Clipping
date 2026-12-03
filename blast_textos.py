@@ -413,7 +413,7 @@ POSICOES = {"1": "1º mês do trimestre", "2": "2º mês do trimestre",
 # no texto e nao vira HTML.
 _M1 = """Bom dia!
 
-"Saíram os dados de beneficiários da ANS de {rotulo Mês}."
+*Saíram os dados de beneficiários da ANS de {rotulo Mês}.*
 
 - O mercado de planos de saúde {Market verbo Mês | cresceu | encolheu} {Market net_adds Mês mod}k vidas ({Market yoy sinal} YoY);
 
@@ -435,7 +435,7 @@ Qualquer dúvida, estamos à disposição."""
 
 _M2 = """Bom dia!
 
-"Saíram os dados de beneficiários da ANS de {rotulo Mês}."
+*Saíram os dados de beneficiários da ANS de {rotulo Mês}.*
 
 - O mercado de planos de saúde {Market verbo QTD | ganhou | perdeu} {Market net_adds QTD mod}k vidas no {rotulo QTD} ({Market net_adds Mês sinal}k no mês, {Market yoy sinal} YoY);
 
@@ -457,7 +457,7 @@ Qualquer dúvida, estamos à disposição."""
 
 _M3 = """Bom dia!
 
-"Saíram os dados de beneficiários da ANS de {rotulo Mês}."
+*Saíram os dados de beneficiários da ANS de {rotulo Mês}.*
 
 - O mercado de planos de saúde {Market verbo Trimestre | cresceu | encolheu} {Market net_adds Trimestre mod}k vidas no {rotulo Trimestre} ({Market net_adds Mês sinal}k no mês, {Market yoy sinal} YoY);
 
