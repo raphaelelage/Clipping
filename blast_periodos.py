@@ -26,9 +26,10 @@ MESES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 MES = "Último Mês"
 QTD = "QTD"
 TRI = "Último Trimestre"
+TRI2 = "Penúltimo Trimestre"
 YTD = "YTD"
 ANO = "Último Ano"
-CHAVES = [MES, QTD, TRI, YTD, ANO]
+CHAVES = [MES, QTD, TRI, TRI2, YTD, ANO]
 
 
 def rotulo_mes(ano: int, mes: int) -> str:
@@ -71,10 +72,12 @@ def resolver(chave: str, ano: int, mes: int) -> dict | None:
                 "rotulo": rotulo_mes(ano, mes)}
     if chave == QTD:
         return {"tipo": "qtd", "ano": ano, "tri": tri, "mes": mes, "rotulo": "QTD"}
-    if chave == TRI:
+    if chave in (TRI, TRI2):
         # no 3o mes o trimestre ACABOU de fechar; antes disso, o ultimo fechado
         # e o anterior
         ta, tt = (ano, tri) if posicao == 3 else _tri_anterior(ano, tri)
+        if chave == TRI2:                      # um trimestre atras do ultimo
+            ta, tt = _tri_anterior(ta, tt)
         return {"tipo": "trimestre", "ano": ta, "tri": tt,
                 "rotulo": rotulo_tri(ta, tt)}
     if chave == YTD:

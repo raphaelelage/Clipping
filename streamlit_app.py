@@ -546,6 +546,13 @@ if VERT == NETADDS:
         st.markdown("Agendamentos do **ANS Net Adds** — o robô roda sozinho "
                     "(cron-job.org → GitHub, **sem fila**). Pode ter "
                     "**quantos quiser**.")
+        # tempos MEDIDOS em rodadas com mes novo, nao estimativa
+        st.caption("⏱️ Quando há mês novo: **fase 1 leva ~1-2 min** até o e-mail "
+                   "(medido 1min23 em 05/10) e **a fase 2 leva ~15 min no total** "
+                   "(medido 14min38 em 05/11, varrendo 1.017.141 linhas). Rodando "
+                   "no GitHub em vez do seu PC, some ~1 min de instalação. "
+                   "Sem mês novo, a rodada acaba em segundos — ela compara com o "
+                   "BigQuery antes de montar qualquer coisa.")
         if not CRON_KEY:
             st.warning("Falta o secret **cronjob_api_key** (cron-job.org). "
                        "Veja o SETUP_APP.md.")
@@ -579,8 +586,8 @@ if VERT == NETADDS:
                                                   inp.get("recipients") or "")
                       if "@" in e]
             on = "🟢" if j.get("enabled") else "⚪"
-            rot_fase = ("grupos (rápido)" if fase == "1"
-                        else "base completa + quebras")
+            rot_fase = ("grupos (~1-2 min)" if fase == "1"
+                        else "base completa + quebras (~15 min)")
             c = st.columns([6, 1, 1, 1])
             c[0].markdown(f"{on} **{hh:02d}:{mm:02d}** · {dias_txt} · "
                           f"fase {fase} — {rot_fase}")
@@ -640,8 +647,9 @@ if VERT == NETADDS:
                     efase = e2.selectbox(
                         "O que coletar", ["1", "2"],
                         index=(0 if fase == "1" else 1), key=f"blef_{jid}",
-                        format_func=lambda x: ("1 — grupos (rápido)" if x == "1"
-                                               else "2 — base completa + quebras"))
+                        format_func=lambda x: ("1 — grupos (~1-2 min)" if x == "1"
+                                               else "2 — base completa + quebras "
+                                                    "(~15 min)"))
                     dias_atuais = ([k for k, v in DIAS.items() if v in wd]
                                    if wd != [-1] else list(DIAS.keys()))
                     edias = st.multiselect("Dias", list(DIAS.keys()),
@@ -682,9 +690,9 @@ if VERT == NETADDS:
                        "retroativo — a 1ª execução será no próximo dia selecionado.")
         nfase = st.selectbox(
             "O que coletar", ["1", "2"], key="bl_nf",
-            format_func=lambda x: ("1 — só os grupos (rápido, e-mail em minutos)"
-                                   if x == "1"
-                                   else "2 — base completa + faixa etária, sexo e UF"))
+            format_func=lambda x: ("1 — só os grupos (~1-2 min)" if x == "1"
+                                   else "2 — base completa + faixa etária, sexo e "
+                                        "UF (~15 min, manda 2 e-mails)"))
         ndias = st.multiselect("Dias", list(DIAS.keys()),
                                default=["Seg", "Ter", "Qua", "Qui", "Sex"],
                                key="bl_nd")

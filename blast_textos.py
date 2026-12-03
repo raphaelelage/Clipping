@@ -41,8 +41,14 @@ portugues, e os exemplos dele dizem "+1,4% YoY" e "268k". Sao convencoes
 diferentes de proposito — o que nao pode divergir e o VALOR, e ele sai da mesma
 tabela que vira o print.
 
-Tres modelos, um por posicao do mes no trimestre (no 3o o trimestre fechou e o
-texto fala dele). `escolher(mes)` decide qual vai.
+Tres modelos, um por posicao do mes no trimestre. A ENFASE muda com a posicao
+(dono, 03/12/2026):
+
+    1o mes  a variacao MENSAL e o numero principal, sem parenteses
+    2o mes  o QTD e o principal; a mensal vai entre parenteses
+    3o mes  o trimestre FECHADO e o principal; a mensal entre parenteses
+
+`escolher(mes)` decide qual vai.
 """
 from __future__ import annotations
 
@@ -79,6 +85,8 @@ _PERIODOS = {
     "mes": bp.MES, "m": bp.MES, "mensal": bp.MES,
     "qtd": bp.QTD,
     "trimestre": bp.TRI, "tri": bp.TRI, "quarter": bp.TRI, "q": bp.TRI,
+    "penultimo_trimestre": bp.TRI2, "tri2": bp.TRI2, "penultimo": bp.TRI2,
+    "trimestre_anterior": bp.TRI2,
     "ytd": bp.YTD,
     "ano": bp.ANO, "year": bp.ANO, "anual": bp.ANO,
 }
@@ -91,8 +99,9 @@ _SECOES = {
     "corporate_odonto": "corporate_odonto", "corporate_dental": "corporate_odonto",
 }
 _EXTRAS = {"abs", "mod", "sinal", "en"}
-_TIPO = {bp.MES: "mes", bp.QTD: "qtd", bp.TRI: "trimestre",
-         bp.YTD: "ytd", bp.ANO: "ano"}
+# Nao basta o tipo: TRI e TRI2 sao os dois "trimestre", e casar so por tipo
+# faria `{... Penúltimo Trimestre}` cair na coluna do ULTIMO, calado.
+_IDENT = ("tipo", "ano", "tri", "mes")
 
 
 def _slug(txt: str) -> str:
@@ -232,9 +241,12 @@ class Contexto:
         self.ano, self.mes = ano, mes
 
     def _coluna(self, t, chave):
-        tipo = _TIPO.get(chave)
+        """Indice da coluna que JA tem este periodo, ou None."""
+        alvo = bp.resolver(chave, self.ano, self.mes)
+        if not alvo:
+            return None
         for i, pr in enumerate(t["periodos"]):
-            if pr["tipo"] == tipo:
+            if all(pr.get(k) == alvo.get(k) for k in _IDENT):
                 return i
         return None
 
@@ -421,21 +433,21 @@ _M2 = """Bom dia!
 
 "Saíram os dados de beneficiários da ANS de {rotulo Mês}."
 
-- O mercado de planos de saúde {Market verbo Mês | ganhou | perdeu} {Market net_adds Mês mod}k vidas no mês ({Market yoy sinal} YoY);
+- O mercado de planos de saúde {Market verbo QTD | ganhou | perdeu} {Market net_adds QTD mod}k vidas no {rotulo QTD} ({Market net_adds Mês sinal}k no mês, {Market yoy sinal} YoY);
 
-- HAPV {HAPV verbo Mês | segue ganhando | continua a perder} vidas ({HAPV net_adds Mês sinal}k no mês e {HAPV net_adds QTD sinal}k QTD), sendo {ND Intermédica net_adds Mês sinal}k na NDI, {Hapvida net_adds Mês sinal}k na Hapvida e {HAPV - Hapvida - ND Intermédica net_adds Mês sinal}k em outras operadoras;
+- HAPV {HAPV verbo QTD | segue ganhando | continua a perder} vidas: {HAPV net_adds QTD sinal}k no {rotulo QTD} ({HAPV net_adds Mês sinal}k no mês), sendo {ND Intermédica net_adds QTD sinal}k na NDI, {Hapvida net_adds QTD sinal}k na Hapvida e {HAPV - Hapvida - ND Intermédica net_adds QTD sinal}k em outras operadoras;
 
-- SULA {SulAmérica (ex. ASO) verbo Mês | adicionou | perdeu} {SulAmérica (ex. ASO) net_adds Mês mod}k vidas ex. ASO no mês ({SulAmérica (ex. ASO) net_adds QTD sinal}k QTD);
+- SULA {SulAmérica (ex. ASO) verbo QTD | adicionou | perdeu} {SulAmérica (ex. ASO) net_adds QTD mod}k vidas ex. ASO no {rotulo QTD} ({SulAmérica (ex. ASO) net_adds Mês sinal}k no mês);
 
-- Bradesco manteve o ritmo de crescimento, com {Bradesco (ex. ASO) net_adds Mês sinal}k ex ASO no mês ({Bradesco (ex. ASO) net_adds QTD sinal}k QTD).
+- Bradesco manteve o ritmo de crescimento, com {Bradesco (ex. ASO) net_adds QTD sinal}k ex ASO no {rotulo QTD} ({Bradesco (ex. ASO) net_adds Mês sinal}k no mês).
 
-- Amil cresceu fortemente, com {Amil net_adds Mês sinal}k vidas no mês e {Amil net_adds QTD sinal}k QTD;
+- Amil cresceu fortemente, com {Amil net_adds QTD sinal}k vidas no {rotulo QTD} ({Amil net_adds Mês sinal}k no mês);
 
-- Porto {Porto Seguro verbo Mês | cresceu | caiu} {Porto Seguro net_adds Mês mod}k vidas no mês ({Porto Seguro net_adds QTD sinal}k QTD);
+- Porto {Porto Seguro verbo QTD | cresceu | caiu} {Porto Seguro net_adds QTD mod}k vidas no {rotulo QTD} ({Porto Seguro net_adds Mês sinal}k no mês);
 
-- Os planos odontológicos apresentaram {odonto Market verbo Mês | uma forte expansão de | uma retração de} {odonto Market net_adds Mês mod}k vidas no mês ({odonto Market net_adds QTD sinal}k QTD);
+- Os planos odontológicos apresentaram {odonto Market verbo QTD | uma forte expansão de | uma retração de} {odonto Market net_adds QTD mod}k vidas no {rotulo QTD} ({odonto Market net_adds Mês sinal}k no mês);
 
-- ODPV {odonto ODPV verbo Mês | ganhou | perdeu} {odonto ODPV net_adds Mês mod}k vidas no mês ({odonto ODPV net_adds QTD sinal}k QTD). Notamos que os dados de beneficiários passaram a ser consolidados na Mediservice.
+- ODPV {odonto ODPV verbo QTD | ganhou | perdeu} {odonto ODPV net_adds QTD mod}k vidas no {rotulo QTD} ({odonto ODPV net_adds Mês sinal}k no mês). Notamos que os dados de beneficiários passaram a ser consolidados na Mediservice.
 
 Qualquer dúvida, estamos à disposição."""
 
@@ -443,21 +455,21 @@ _M3 = """Bom dia!
 
 "Saíram os dados de beneficiários da ANS de {rotulo Mês}."
 
-- O mercado de planos de saúde {Market verbo Mês | cresceu | encolheu} {Market net_adds Mês mod}k vidas ({Market yoy sinal} YoY). No {rotulo Trimestre} {Market verbo Trimestre | o crescimento foi de | a queda foi de} {Market net_adds Trimestre mod}k vidas;
+- O mercado de planos de saúde {Market verbo Trimestre | cresceu | encolheu} {Market net_adds Trimestre mod}k vidas no {rotulo Trimestre} ({Market net_adds Mês sinal}k no mês, {Market yoy sinal} YoY);
 
-- HAPV {HAPV verbo Mês | ganhou | perdeu} {HAPV net_adds Mês mod}k vidas no mês e {HAPV net_adds Trimestre sinal}k no {rotulo Trimestre}, sendo {ND Intermédica net_adds Mês sinal}k na NDI e {Hapvida net_adds Mês sinal}k na Hapvida;
+- HAPV {HAPV verbo Trimestre | ganhou | perdeu} {HAPV net_adds Trimestre mod}k vidas no {rotulo Trimestre} ({HAPV net_adds Mês sinal}k no mês), sendo {ND Intermédica net_adds Trimestre sinal}k na NDI e {Hapvida net_adds Trimestre sinal}k na Hapvida;
 
-- SULA {SulAmérica (ex. ASO) verbo Mês | adicionou | perdeu} {SulAmérica (ex. ASO) net_adds Mês mod}k vidas ex. ASO no mês e {SulAmérica (ex. ASO) net_adds Trimestre sinal}k no {rotulo Trimestre};
+- SULA {SulAmérica (ex. ASO) verbo Trimestre | adicionou | perdeu} {SulAmérica (ex. ASO) net_adds Trimestre mod}k vidas ex. ASO no {rotulo Trimestre} ({SulAmérica (ex. ASO) net_adds Mês sinal}k no mês);
 
-- Bradesco manteve o ritmo de crescimento, com {Bradesco (ex. ASO) net_adds Mês sinal}k no mês e {Bradesco (ex. ASO) net_adds Trimestre sinal}k no {rotulo Trimestre} ex. ASO;
+- Bradesco manteve o ritmo de crescimento, com {Bradesco (ex. ASO) net_adds Trimestre sinal}k ex. ASO no {rotulo Trimestre} ({Bradesco (ex. ASO) net_adds Mês sinal}k no mês);
 
-- Amil {Amil verbo Mês | adicionou | perdeu} {Amil net_adds Mês mod}k vidas no mês e {Amil net_adds Trimestre sinal}k no {rotulo Trimestre};
+- Amil {Amil verbo Trimestre | adicionou | perdeu} {Amil net_adds Trimestre mod}k vidas no {rotulo Trimestre} ({Amil net_adds Mês sinal}k no mês);
 
-- Porto {Porto Seguro verbo Mês | adicionou | perdeu} {Porto Seguro net_adds Mês mod}k vidas no mês e {Porto Seguro net_adds Trimestre sinal}k no {rotulo Trimestre};
+- Porto {Porto Seguro verbo Trimestre | adicionou | perdeu} {Porto Seguro net_adds Trimestre mod}k vidas no {rotulo Trimestre} ({Porto Seguro net_adds Mês sinal}k no mês);
 
-- As adições líquidas de planos odontológicos totalizaram {odonto Market net_adds Mês sinal}k vidas no mês ({odonto Market yoy sinal} YoY) e {odonto Market net_adds Trimestre sinal}k no {rotulo Trimestre};
+- As adições líquidas de planos odontológicos totalizaram {odonto Market net_adds Trimestre sinal}k vidas no {rotulo Trimestre} ({odonto Market net_adds Mês sinal}k no mês, {odonto Market yoy sinal} YoY);
 
-- ODPV {odonto ODPV verbo Mês | ganhou | perdeu} {odonto ODPV net_adds Mês mod}k vidas no mês, totalizando {odonto ODPV net_adds Trimestre sinal}k de adições líquidas no {rotulo Trimestre}.
+- ODPV {odonto ODPV verbo Trimestre | ganhou | perdeu} {odonto ODPV net_adds Trimestre mod}k vidas no {rotulo Trimestre} ({odonto ODPV net_adds Mês sinal}k no mês).
 
 Qualquer dúvida, estamos à disposição."""
 
