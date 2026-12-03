@@ -27,9 +27,10 @@ MES = "Último Mês"
 QTD = "QTD"
 TRI = "Último Trimestre"
 TRI2 = "Penúltimo Trimestre"
+TRIA = "Trimestre Atual"
 YTD = "YTD"
 ANO = "Último Ano"
-CHAVES = [MES, QTD, TRI, TRI2, YTD, ANO]
+CHAVES = [MES, QTD, TRIA, TRI, TRI2, YTD, ANO]
 
 
 def rotulo_mes(ano: int, mes: int) -> str:
@@ -70,8 +71,13 @@ def resolver(chave: str, ano: int, mes: int) -> dict | None:
     if chave == MES:
         return {"tipo": "mes", "ano": ano, "mes": mes,
                 "rotulo": rotulo_mes(ano, mes)}
-    if chave == QTD:
-        return {"tipo": "qtd", "ano": ano, "tri": tri, "mes": mes, "rotulo": "QTD"}
+    if chave in (QTD, TRIA):
+        # Mesmo periodo: do inicio do trimestre ate o mes de referencia. O que
+        # muda e o CABECALHO — "QTD" ou o trimestre em curso, "3Q26". Somar o
+        # trimestre inteiro nao daria: os meses que faltam nao tem dado, e o
+        # net adds voltaria n.a. ate o trimestre fechar (dono, 03/12/2026).
+        return {"tipo": "qtd", "ano": ano, "tri": tri, "mes": mes,
+                "rotulo": (rotulo_tri(ano, tri) if chave == TRIA else "QTD")}
     if chave in (TRI, TRI2):
         # no 3o mes o trimestre ACABOU de fechar; antes disso, o ultimo fechado
         # e o anterior
