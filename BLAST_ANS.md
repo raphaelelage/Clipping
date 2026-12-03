@@ -38,6 +38,21 @@ anexo).
 > (medido em 04/10/2026: sem pipe -> 1, com pipe -> 0). Por isso quem escreve o
 > log agora e o proprio python, via `--log`, sem pipe no caminho.
 
+## Agendamento
+
+Aba "🕗 Agendamento" do app, mesmo mecanismo do clipping (cron-job.org -> GitHub).
+Cada agendamento guarda horario, dias, e-mails, a FASE (1 = grupos, 2 = base
+completa) e um tick: **nao enviar nada se a ANS nao publicou mes novo**.
+
+O tick existe porque a ANS publica em data irregular. Sem ele, um agendamento
+diario manda "[sem dado novo]" quase todo dia e o e-mail vira ruido. Marcado, o
+robo roda, compara com o ultimo mes do BigQuery e so entao decide enviar — a
+deteccao ja existia (`novidade`), antes ela so mudava o assunto. O corte sai
+antes de montar tabela e planilha, entao nem o trabalho e feito.
+
+Vai como input `so_se_novo` no disparo e chega ao python por BLAST_SO_SE_NOVO.
+Com `--so-tabela` nao vale: ali `novidade` e None (nao houve coleta), nao False.
+
 Os botoes do app nao coletam: remontam do BigQuery. "Base completa" e o segundo
 e-mail, e so existe depois que a varredura do PC rodou.
 

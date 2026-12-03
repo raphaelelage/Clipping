@@ -30,6 +30,10 @@ on:
         default: "auto"
         type: choice
         options: ["auto", "self-hosted", "ubuntu-latest"]
+      so_se_novo:
+        description: "1 = nao enviar nada se a ANS nao publicou mes novo (usado pelos agendamentos)"
+        required: false
+        default: "0"
       recipients:
         description: "E-mails destino (virgula). Vazio = BLAST_RECIPIENTS"
         required: false
@@ -134,6 +138,7 @@ jobs:
           # o python precisa saber ONDE esta: no PC o tempo e de graca e vale
           # varrer tudo; no runner do GitHub e cota paga
           BLAST_MAQUINA: ${{ needs.escolher.outputs.maquina }}
+          BLAST_SO_SE_NOVO: ${{ github.event.inputs.so_se_novo }}
         run: |
           ARGS=""
           if [ "${{ github.event.inputs.modo }}" = "tabela" ]; then ARGS="--so-tabela"; fi

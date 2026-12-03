@@ -321,6 +321,16 @@ def _uma_fase(a, fase: int, alvo):
     _p(f"[blast] fase {fase} | {origem} | referência {bp.rotulo_mes(ano, mes)} | "
        f"{len(df):,} linhas")
 
+    # O agendamento pode pedir silencio quando a ANS nao publicou mes novo. A
+    # ANS publica em data irregular, entao um agendamento diario mandaria
+    # "[sem dado novo]" quase todos os dias (dono, 03/12/2026). So vale quando
+    # houve coleta de verdade: com --so-tabela `novidade` e None, nao False.
+    if novidade is False and os.environ.get("BLAST_SO_SE_NOVO", "").strip() == "1":
+        _p(f"[blast] a ANS ainda nao publicou mes novo (último: "
+           f"{bp.rotulo_mes(ano, mes)}) e este agendamento pediu para nao enviar "
+           f"— nada foi mandado")
+        return 0
+
     avisos = []
     if novidade is False:
         avisos.append(f"A ANS ainda não publicou mês novo — o último disponível "

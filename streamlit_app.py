@@ -290,6 +290,58 @@ def cron_update(jid, vertical, hours, minutes, wdays, period, recipients, enable
                           json={"job": _montar_job(vertical, hours, minutes, wdays,
                                                    period, recipients, enabled)}, timeout=30)
 
+# ---------------------------------------------------- agendamento do Net Adds
+# Painel proprio, com o mesmo layout do clipping. Nao da para reaproveitar as
+# funcoes acima porque elas apontam para o workflow do clipping e mandam
+# `vertical/when`; o Blast manda `fase/so_se_novo` (dono, 03/12/2026).
+CRON_BLAST = "netadds"          # vai no titulo: "Clipping [netadds] HH:MM fase1"
+
+
+def _montar_job_blast(hours, minutes, wdays, recipients, fase, so_se_novo,
+                      enabled=True):
+    body = json.dumps({"ref": BRANCH, "inputs": {
+        "modo": "completo", "fase": str(fase), "maquina": "auto",
+        "so_se_novo": ("1" if so_se_novo else "0"),
+        "recipients": recipients}})
+    return {
+        "url": f"{GH_API}/repos/{OWNER}/{REPO}/actions/workflows/{BLAST_WF}/dispatches",
+        "enabled": enabled,
+        "title": (f"{CRON_PREFIX} [{CRON_BLAST}] {hours[0]:02d}:{minutes[0]:02d} "
+                  f"fase{fase}"),
+        "requestMethod": 1, "requestTimeout": 60, "saveResponses": True,
+        "schedule": {"timezone": "America/Sao_Paulo", "expiresAt": 0,
+                     "hours": hours, "minutes": minutes, "mdays": [-1],
+                     "months": [-1], "wdays": wdays},
+        "extendedData": {"headers": {
+            "Authorization": f"Bearer {PAT}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json"}, "body": body},
+    }
+
+
+def cron_list_blast():
+    jobs, code = _cron_jobs()
+    if jobs is None:
+        return None, code
+    return [j for j in jobs
+            if str(j.get("title", "")).startswith(f"{CRON_PREFIX} [{CRON_BLAST}]")], code
+
+
+def cron_create_blast(hours, minutes, wdays, recipients, fase, so_se_novo):
+    return _req("put", f"{CRON_API}/jobs", headers=_cron_headers(),
+                json={"job": _montar_job_blast(hours, minutes, wdays, recipients,
+                                               fase, so_se_novo)}, timeout=30)
+
+
+def cron_update_blast(jid, hours, minutes, wdays, recipients, fase, so_se_novo,
+                      enabled=True):
+    return _req("patch", f"{CRON_API}/jobs/{jid}", headers=_cron_headers(),
+                json={"job": _montar_job_blast(hours, minutes, wdays, recipients,
+                                               fase, so_se_novo, enabled)},
+                timeout=30)
+
+
 def cron_delete(jid):
     return _req("delete", f"{CRON_API}/jobs/{jid}", headers=_cron_headers(), timeout=30)
 
@@ -486,9 +538,200 @@ if VERT == NETADDS:
             return "", f"blast_run não importou aqui ({str(exc)[:90]})"
         return blast_run.previa_texto(modelo)
 
+    def _bl_cron_ui():
+        """Mesmo layout do agendamento do clipping, com um tick a mais: o dono
+        decide, POR AGENDAMENTO, se o robo deve ficar calado quando a ANS nao
+        publicou mes novo. A ANS publica em data irregular, entao sem isso um
+        agendamento diario mandaria '[sem dado novo]' quase todo dia."""
+        st.markdown("Agendamentos do **ANS Net Adds** — o robô roda sozinho "
+                    "(cron-job.org → GitHub, **sem fila**). Pode ter "
+                    "**quantos quiser**.")
+        if not CRON_KEY:
+            st.warning("Falta o secret **cronjob_api_key** (cron-job.org). "
+                       "Veja o SETUP_APP.md.")
+            return
+        jobs, rr = cron_list_blast()
+        if jobs is None:
+            if rr == 429:
+                st.warning("O cron-job.org limitou as consultas (HTTP 429). "
+                           "Aguarde ~1 minuto e recarregue — os agendamentos "
+                           "existentes continuam funcionando.")
+            else:
+                st.error(f"Não consegui falar com o cron-job.org (HTTP {rr}). "
+                         "Confira a `cronjob_api_key`.")
+            jobs = []
+
+        st.markdown(f"**Ativos ({len(jobs)})**")
+        if not jobs:
+            st.caption("Nenhum ainda — crie um abaixo.")
+        for j in jobs:
+            jid = j["jobId"]
+            sc = j.get("schedule", {})
+            hh = (sc.get("hours") or [0])[0]
+            mm = (sc.get("minutes") or [0])[0]
+            wd = sc.get("wdays") or [-1]
+            dias_txt = ("todos os dias" if wd == [-1]
+                        else ", ".join(k for k, v in DIAS.items() if v in wd))
+            inp = cron_job_inputs(j)
+            fase = str(inp.get("fase") or "1")
+            calado = str(inp.get("so_se_novo") or "0") == "1"
+            emails = [e.strip() for e in re.split(r"[,;\s]+",
+                                                  inp.get("recipients") or "")
+                      if "@" in e]
+            on = "🟢" if j.get("enabled") else "⚪"
+            rot_fase = ("grupos (rápido)" if fase == "1"
+                        else "base completa + quebras")
+            c = st.columns([6, 1, 1, 1])
+            c[0].markdown(f"{on} **{hh:02d}:{mm:02d}** · {dias_txt} · "
+                          f"fase {fase} — {rot_fase}")
+            c[0].caption("🔕 só envia se a ANS publicar mês novo" if calado
+                         else "📨 envia sempre, mesmo sem mês novo")
+            c[0].caption("📧 " + (" · ".join(emails) if emails
+                                  else "(usa a lista padrão do robô)"))
+
+            ver = st.session_state.get(f"_bldiag_{jid}", False)
+            hist, prev = cron_historico(jid) if ver else ([], [])
+            ult = hist[0] if hist else None
+            if ult:
+                cod = ult.get("httpStatus")
+                extra = (" — GitHub respondeu 204 (aceito)" if cod == 204
+                         else (f" — GitHub respondeu {cod}" if cod else ""))
+                c[0].caption(f"⏱️ última: {_ts(ult.get('date'))} · "
+                             f"{CRON_STATUS.get(ult.get('status'), '?')}{extra}")
+            else:
+                stj = j.get("lastStatus", 0)
+                c[0].caption(f"⏱️ {CRON_STATUS.get(stj, 'sem histórico')}"
+                             + (f" · {_ts(j.get('lastExecution'))}"
+                                if j.get("lastExecution") else ""))
+            if prev:
+                c[0].caption(f"⏭️ próxima: {_ts(prev[0])}")
+            if not ver and c[0].button("🔍 ver diagnóstico", key=f"bldg_{jid}"):
+                st.session_state[f"_bldiag_{jid}"] = True
+                st.rerun()
+            if ver:
+                tzj = sc.get("timezone") or "(não informado)"
+                st.write(f"**Fuso do job:** `{tzj}`"
+                         + ("  ⚠️ deveria ser America/Sao_Paulo"
+                            if tzj != "America/Sao_Paulo" else "  ✅"))
+                st.json({"schedule": sc, "url": j.get("url"), "inputs": inp,
+                         "ultimas_execucoes": [
+                             {"quando": _ts(h.get("date")), "status": h.get("status"),
+                              "httpStatus": h.get("httpStatus")} for h in hist[:5]]})
+
+            if c[1].button("✏️", key=f"bled_{jid}", help="editar"):
+                st.session_state["_bl_editando"] = jid
+                st.rerun()
+            if c[2].button("⏸️" if j.get("enabled") else "▶️", key=f"blen_{jid}",
+                           help="ativar/desativar"):
+                cron_set_enabled(jid, not j.get("enabled"))
+                cron_invalidar()
+                st.rerun()
+            if c[3].button("🗑️", key=f"bldel_{jid}", help="excluir"):
+                cron_delete(jid)
+                cron_invalidar()
+                st.rerun()
+
+            if st.session_state.get("_bl_editando") == jid:
+                with st.container(border=True):
+                    st.markdown("**✏️ Editando este agendamento**")
+                    e1, e2 = st.columns(2)
+                    et = e1.time_input("Horário (BRT)", value=_dt.time(hh, mm),
+                                       key=f"blet_{jid}")
+                    efase = e2.selectbox(
+                        "O que coletar", ["1", "2"],
+                        index=(0 if fase == "1" else 1), key=f"blef_{jid}",
+                        format_func=lambda x: ("1 — grupos (rápido)" if x == "1"
+                                               else "2 — base completa + quebras"))
+                    dias_atuais = ([k for k, v in DIAS.items() if v in wd]
+                                   if wd != [-1] else list(DIAS.keys()))
+                    edias = st.multiselect("Dias", list(DIAS.keys()),
+                                           default=dias_atuais, key=f"bled2_{jid}")
+                    eto = email_editor(f"bl_edit_{jid}", "E-mails",
+                                       valores=inp.get("recipients") or "")
+                    ecal = st.checkbox(
+                        "Não enviar nada se a ANS não publicou mês novo",
+                        value=calado, key=f"blec_{jid}",
+                        help="A ANS publica em data irregular. Marcado, o robô "
+                             "roda, confere e fica calado quando o mês é o mesmo.")
+                    g1, g2 = st.columns(2)
+                    if g1.button("💾 Salvar alterações", key=f"blsv_{jid}"):
+                        ewd = sorted(DIAS[d] for d in edias) or [-1]
+                        with st.spinner("Atualizando no cron-job.org…"):
+                            r = cron_update_blast(jid, [et.hour], [et.minute], ewd,
+                                                  eto, efase, ecal,
+                                                  bool(j.get("enabled")))
+                        if getattr(r, "status_code", 0) in (200, 201):
+                            st.session_state.pop("_bl_editando", None)
+                            cron_invalidar()
+                            st.success("✅ Agendamento atualizado.")
+                            st.rerun()
+                        else:
+                            st.error(f"Falhou ({getattr(r, 'status_code', '?')}): "
+                                     f"{getattr(r, 'text', '')[:300]}")
+                    if g2.button("Cancelar", key=f"blcc_{jid}"):
+                        st.session_state.pop("_bl_editando", None)
+                        st.rerun()
+
+        st.divider()
+        st.markdown("**➕ Novo agendamento**")
+        t = st.time_input("Horário (BRT)", value=_dt.time(8, 30), key="bl_nt")
+        _agora = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=-3)))
+        if (t.hour, t.minute) <= (_agora.hour, _agora.minute):
+            st.caption(f"⏳ **{t.strftime('%H:%M')} já passou hoje** (agora são "
+                       f"{_agora.strftime('%H:%M')} em Brasília). O cron não roda "
+                       "retroativo — a 1ª execução será no próximo dia selecionado.")
+        nfase = st.selectbox(
+            "O que coletar", ["1", "2"], key="bl_nf",
+            format_func=lambda x: ("1 — só os grupos (rápido, e-mail em minutos)"
+                                   if x == "1"
+                                   else "2 — base completa + faixa etária, sexo e UF"))
+        ndias = st.multiselect("Dias", list(DIAS.keys()),
+                               default=["Seg", "Ter", "Qua", "Qui", "Sex"],
+                               key="bl_nd")
+        nto = email_editor("bl_sched", "E-mails do agendamento")
+        ncal = st.checkbox("Não enviar nada se a ANS não publicou mês novo",
+                           value=True, key="bl_nc",
+                           help="A ANS publica em data irregular. Marcado, o robô "
+                                "roda todo dia, confere e só manda e-mail quando "
+                                "o mês muda.")
+        wdays_novo = sorted(DIAS[d] for d in ndias) or [-1]
+
+        def _colide(j):
+            sch = j.get("schedule", {})
+            if (sch.get("hours") or [None])[0] != t.hour:
+                return False
+            if (sch.get("minutes") or [None])[0] != t.minute:
+                return False
+            w = sch.get("wdays") or [-1]
+            if -1 in w or -1 in wdays_novo:
+                return True
+            return bool(set(w) & set(wdays_novo))
+
+        dup = [j for j in jobs if _colide(j)]
+        forcar = False
+        if dup:
+            st.warning(f"⚠️ Já existe um agendamento do Net Adds às "
+                       f"**{t.strftime('%H:%M')}** em dia que coincide. Criar "
+                       "outro faria o robô rodar duas vezes no mesmo dia. "
+                       "Prefira **✏️ editar** o existente.")
+            forcar = st.checkbox("Quero criar mesmo assim", key="bl_dup")
+        if st.button("➕ Criar agendamento", key="bl_novo",
+                     disabled=bool(dup) and not forcar):
+            with st.spinner("Criando no cron-job.org…"):
+                r = cron_create_blast([t.hour], [t.minute], wdays_novo, nto,
+                                      nfase, ncal)
+            if getattr(r, "status_code", 0) in (200, 201):
+                cron_invalidar()
+                st.success("✅ Agendamento criado.")
+                st.rerun()
+            else:
+                st.error(f"Falhou ({getattr(r, 'status_code', '?')}): "
+                         f"{getattr(r, 'text', '')[:300]}")
+
     blast_app.render(dispatch=_bl_dispatch, gh_get=_bl_get, gh_put=_bl_put,
                      runs=_bl_runs, logs=_bl_logs, diagnostico=_bl_diag,
                      previa_texto=_bl_previa, pc=runner_do_pc,
+                     cron_ui=_bl_cron_ui,
                      ano_padrao=_dt.date.today().year)
     st.stop()
 
