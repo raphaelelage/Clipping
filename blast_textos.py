@@ -86,6 +86,7 @@ _PERIODOS = {
     "qtd": bp.QTD,
     "trimestre": bp.TRI, "tri": bp.TRI, "quarter": bp.TRI, "q": bp.TRI,
     "trimestre_atual": bp.TRIA, "tri_atual": bp.TRIA, "atual": bp.TRIA,
+    "ano_atual": bp.ANOA, "ano_corrente": bp.ANOA,
     "penultimo_trimestre": bp.TRI2, "tri2": bp.TRI2, "penultimo": bp.TRI2,
     "trimestre_anterior": bp.TRI2,
     "ytd": bp.YTD,
@@ -161,6 +162,8 @@ def _rotulo(chave: str, ano: int, mes: int, ingles: bool = False) -> str:
     if chave in (bp.QTD, bp.TRIA):      # o trimestre EM CURSO
         t = (mes - 1) // 3 + 1
         return (bp.rotulo_tri(ano, t) if ingles else f"{t}T{ano % 100:02d}")
+    if chave == bp.ANOA:
+        return str(ano)
     if chave == bp.YTD:
         return f"YTD {ano}"
     p = bp.resolver(chave, ano, mes)

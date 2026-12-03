@@ -29,8 +29,9 @@ TRI = "Último Trimestre"
 TRI2 = "Penúltimo Trimestre"
 TRIA = "Trimestre Atual"
 YTD = "YTD"
+ANOA = "Ano Atual"
 ANO = "Último Ano"
-CHAVES = [MES, QTD, TRIA, TRI, TRI2, YTD, ANO]
+CHAVES = [MES, QTD, TRIA, TRI, TRI2, YTD, ANOA, ANO]
 
 
 def rotulo_mes(ano: int, mes: int) -> str:
@@ -86,8 +87,13 @@ def resolver(chave: str, ano: int, mes: int) -> dict | None:
             ta, tt = _tri_anterior(ta, tt)
         return {"tipo": "trimestre", "ano": ta, "tri": tt,
                 "rotulo": rotulo_tri(ta, tt)}
-    if chave == YTD:
-        return {"tipo": "ytd", "ano": ano, "mes": mes, "rotulo": "YTD"}
+    if chave in (YTD, ANOA):
+        # Mesmo periodo: janeiro ate o mes de referencia. Muda o CABECALHO —
+        # "YTD" ou o ano em curso, "2026". Somar o ano inteiro nao daria: os
+        # meses que faltam nao tem dado e o net adds voltaria n.a. ate dezembro
+        # sair (mesma razao do Trimestre Atual; dono, 03/12/2026).
+        return {"tipo": "ytd", "ano": ano, "mes": mes,
+                "rotulo": (str(ano) if chave == ANOA else "YTD")}
     if chave == ANO:
         # em dezembro o ano corrente fechou; nos demais meses, o ultimo ano
         # completo e o anterior
