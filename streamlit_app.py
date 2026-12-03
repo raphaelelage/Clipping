@@ -729,6 +729,12 @@ if VERT == NETADDS:
                 r = cron_create_blast([t.hour], [t.minute], wdays_novo, nto,
                                       nfase, ncal)
             if getattr(r, "status_code", 0) in (200, 201):
+                # Limpa o formulario. Sem isto o campo de horario guarda o que
+                # acabou de ser criado, o aviso de duplicata volta a aparecer em
+                # todo render e o botao fica desabilitado para sempre — parecia
+                # um aviso preso na tela (dono, 03/12/2026).
+                for _k in ("bl_nt", "bl_dup"):
+                    st.session_state.pop(_k, None)
                 cron_invalidar()
                 st.success("✅ Agendamento criado.")
                 st.rerun()
