@@ -17,9 +17,13 @@ from __future__ import annotations
 import datetime as _dt
 import re
 
+from xlsxwriter.utility import xl_rowcol_to_cell
+
 import blast_periodos as bp
 
 # Escala de 3 cores do Excel (dono, 07/12/2026): extremo forte, meio branco.
+from blast_tabela import _mes_antes          # mesma regra de "mes anterior"
+
 VERDE = (99, 190, 123)        # #63BE7B
 VERMELHO = (248, 105, 107)    # #F8696B
 CINZA = "#4a4a4a"
@@ -197,6 +201,28 @@ def _dados_longos(df, dimensao: str):
     """
     import pandas as pd
     d = df[df["secao"] != "mercado"].copy()
+    # A serie agregada antiga (secao "mercado", registro "MERCADO") vira o
+    # registro 0 da secao certa, em vez de ser descartada. O registro 0 "de
+    # verdade" so existe quando a FASE 2 roda (`coletar_mercado`); sem esta
+    # conversao, numa planilha de fase 1 a linha Market da aba Tabelas somava um
+    # registro que nao estava na aba de dados e dava ZERO no Excel — invisivel
+    # ate hoje porque Lives/MoM/YoY iam colados (dono, 07/12/2026).
+    merc = df[df["secao"] == "mercado"].copy()
+    if len(merc):
+        alvo_sec = merc["segmento"].astype(str).str.lower().map(
+            lambda x: "odonto" if x.startswith("exclusivamente odontol") else
+                      ("medico" if x.startswith("assist") else None))
+        merc = merc[alvo_sec.notna()].assign(secao=alvo_sec.dropna(), registro=0)
+        if len(merc):
+            # se a fase 2 ja trouxe o registro 0 daquele mes/secao, ele manda
+            ja = set(map(tuple, d.loc[
+                pd.to_numeric(d["registro"], errors="coerce") == 0,
+                ["secao", "ano", "mes"]].drop_duplicates().values))
+            manter = [t not in ja for t in
+                      zip(merc["secao"], merc["ano"], merc["mes"])]
+            merc = merc[manter]
+            if len(merc):
+                d = pd.concat([d, merc], ignore_index=True)
     if "dimensao" in d.columns:
         # SO a aba de contratacao aceita linha sem dimensao: o historico vem do
         # `coletar()`, que nao tem essa coluna, e ao concatenar vira NaN. As abas
@@ -225,15 +251,11 @@ def _dados_longos(df, dimensao: str):
     return d[cols]
 
 
-def _formula_sumifs(secao_rotulo, registros, periodo, n_dados, segmento=None):
-    """Net adds de um periodo = base(fim) - base(antes do inicio), somando os
-    registros do grupo. SUMPRODUCT envolve o SUMIFS para aceitar a lista."""
-    meses = bp.meses_do(periodo)
-    if not meses or not registros:
+def _base_sumifs(secao_rotulo, registros, n_dados, segmento=None):
+    """Devolve base(ano, mes) -> trecho de formula com a soma daquele mes, ou
+    None quando a linha nao tem registro proprio (residual)."""
+    if not registros:
         return None
-    fa, fm = meses[-1]
-    ia, im = meses[0]
-    ia, im = (ia - 1, 12) if im == 1 else (ia, im - 1)
     if registros == ["MERCADO"]:
         regs = "0"                      # o mercado e a pseudo-operadora 0
     else:
@@ -254,7 +276,19 @@ def _formula_sumifs(secao_rotulo, registros, periodo, n_dados, segmento=None):
         return (f"SUMPRODUCT(SUMIFS({aba}!{lim[3]},{aba}!{lim[0]},"
                 f'"{secao_rotulo}",{aba}!{lim[1]},DATE({a},{m},1),'
                 f"{aba}!{lim[2]},{{{regs}}}{seg}))")
+    return base
 
+
+def _formula_sumifs(secao_rotulo, registros, periodo, n_dados, segmento=None):
+    """Net adds de um periodo = base(fim) - base(antes do inicio), somando os
+    registros do grupo. SUMPRODUCT envolve o SUMIFS para aceitar a lista."""
+    meses = bp.meses_do(periodo)
+    base = _base_sumifs(secao_rotulo, registros, n_dados, segmento)
+    if not meses or base is None:
+        return None
+    fa, fm = meses[-1]
+    ia, im = meses[0]
+    ia, im = (ia - 1, 12) if im == 1 else (ia, im - 1)
     return f"=({base(fa, fm)}-{base(ia, im)})/1000"
 
 
@@ -317,52 +351,130 @@ def _aba_tabelas(wb, w, tabelas, n):
                            "font_size": 9})
     f_g = wb.add_format({"bold": True, "font_size": 9, "border": 1,
                          "border_color": "#E3E3E3"})
+    # sub-linha em cinza, como no e-mail (CINZA)
     f_i = wb.add_format({"font_size": 9, "indent": 2, "border": 1,
-                         "border_color": "#E3E3E3"})
+                         "border_color": "#E3E3E3", "font_color": CINZA})
     f_ng = wb.add_format({"bold": True, "num_format": "#,##0", "font_size": 9,
                           "border": 1, "border_color": "#E3E3E3"})
     f_ni = wb.add_format({"num_format": "#,##0", "font_size": 9, "border": 1,
-                          "border_color": "#E3E3E3"})
+                          "border_color": "#E3E3E3", "font_color": CINZA})
     f_pg = wb.add_format({"bold": True, "num_format": "0.0%", "font_size": 9,
                           "border": 1, "border_color": "#E3E3E3"})
     f_pi = wb.add_format({"num_format": "0.0%", "font_size": 9, "border": 1,
-                          "border_color": "#E3E3E3"})
+                          "border_color": "#E3E3E3", "font_color": CINZA})
+    f_cab_e = wb.add_format({"bg_color": VINHO, "border": 1,
+                             "border_color": "#FFFFFF", "align": "left",
+                             "bold": True, "font_color": "#FFFFFF",
+                             "font_size": 9})
     linha = 1
     for t, titulo in tabelas:
         rot = ROTULO_SECAO.get(t["secao"], t["secao"])
         segm = ("Coletivo Empresarial"
                 if str(t["secao"]).startswith("corporate") else None)
-        cabs = [titulo, "Lives"] + list(t["colunas"]) + ["MoM", "YoY"]
-        for j, txt in enumerate(cabs):
+        # Duas linhas, como no e-mail: titulo | mes | "Net Adds" | "Base Growth"
+        # em cima, e os rotulos das colunas embaixo (dono, 07/12/2026).
+        ncol = len(t["colunas"])
+        ws.write(linha, 1, titulo, f_cab_e)
+        ws.write(linha, 2, t["mes_rotulo"], f_cab)
+        if ncol > 1:
+            ws.merge_range(linha, 3, linha, 2 + ncol, "Net Adds", f_cab)
+        else:
+            ws.write(linha, 3, "Net Adds", f_cab)
+        ws.merge_range(linha, 3 + ncol, linha, 4 + ncol, "Base Growth", f_cab)
+        linha += 1
+        for j, txt in enumerate(["", "Lives"] + list(t["colunas"])
+                                + ["MoM", "YoY"]):
             ws.write(linha, 1 + j, txt, f_cab)
         linha += 1
         ini = linha
-        for l in t["linhas"]:
+        # Tudo em formula, inclusive Lives, MoM, YoY e as linhas residuais
+        # (dono, 07/12/2026). Antes so os net adds com registro proprio eram
+        # calculados; o resto ia colado e nao reagia a mexer na aba de dados.
+        lin_t = t["linhas"]
+        linha_de = {i: ini + i for i in range(len(lin_t))}
+        i_mkt = next((i for i, l in enumerate(lin_t)
+                      if l["rotulo"] == "Market"), None)
+        i_topos = [i for i, l in enumerate(lin_t)
+                   if l["nivel"] == 0 and i != i_mkt and not l.get("residual")]
+        col_mom = 3 + len(t["colunas"])
+        k_mes = next((k for k, pr in enumerate(t.get("periodos") or [])
+                      if pr.get("tipo") == "mes"), None)
+
+        def _res(col):
+            """Residual = Market menos os grupos de topo, na mesma coluna."""
+            if i_mkt is None:
+                return None
+            alvo = xl_rowcol_to_cell(linha_de[i_mkt], col)
+            partes = "+".join(xl_rowcol_to_cell(linha_de[i], col)
+                              for i in i_topos)
+            return f"={alvo}-({partes})" if partes else f"={alvo}"
+
+        def _por(fmla, valor, lin, col, cel):
+            """Escreve formula com o valor ja calculado em cache — assim a
+            planilha mostra numero antes de o Excel recalcular."""
+            if fmla:
+                ws.write_formula(lin, col, fmla, cel,
+                                 0 if valor is None else valor)
+            else:
+                ws.write(lin, col, valor, cel)
+
+        for i, l in enumerate(lin_t):
             topo = l["nivel"] == 0
+            regs = l.get("registros") or []
+            # O Market das tabelas corporate e o mercado INTEIRO, nao a fatia
+            # Coletivo Empresarial — e o que o montador usa, e o numero sai
+            # igual ao do medico. Com o filtro, a formula dava zero.
+            seg_l = None if regs == ["MERCADO"] else segm
+            base = _base_sumifs(rot, regs, n, segmento=seg_l)
+            cel = f_ng if topo else f_ni
+            pct = f_pg if topo else f_pi
             ws.write(linha, 1, l["rotulo"], f_g if topo else f_i)
-            ws.write(linha, 2, l["lives"], f_ng if topo else f_ni)
+
+            # --- Lives
+            f_lives = (f"={base(t['ano'], t['mes'])}/1000" if base
+                       else _res(2))
+            _por(f_lives, l["lives"], linha, 2, cel)
+
+            # --- Net adds de cada periodo
             for k, per in enumerate(t.get("periodos", [])):
-                f = _formula_sumifs(rot, l.get("registros") or [], per, n,
-                                    segmento=segm)
-                cel = f_ng if topo else f_ni
-                if f:
-                    ws.write_formula(linha, 3 + k, f, cel, l["net_adds"][k])
-                else:
-                    ws.write(linha, 3 + k, l["net_adds"][k], cel)
-            base = 3 + len(t["colunas"])
-            ws.write(linha, base, l["mom"], f_pg if topo else f_pi)
-            ws.write(linha, base + 1, l["yoy"], f_pg if topo else f_pi)
+                f = _formula_sumifs(rot, regs, per, n, segmento=seg_l)
+                _por(f or _res(3 + k), l["net_adds"][k], linha, 3 + k, cel)
+
+            # --- MoM. Vale para TODA linha, residual inclusive: a coluna do mes
+            # e base(M)-base(M-1) e Lives e base(M), entao Lives-mes = base(M-1).
+            if k_mes is not None:
+                c_liv = xl_rowcol_to_cell(linha, 2)
+                c_mes = xl_rowcol_to_cell(linha, 3 + k_mes)
+                f_mom = f'=IFERROR({c_mes}/({c_liv}-{c_mes}),"")'
+            elif base:
+                ant = _mes_antes(t["ano"], t["mes"])
+                f_mom = (f'=IFERROR({base(t["ano"], t["mes"])}/'
+                         f'{base(*ant)}-1,"")')
+            else:
+                f_mom = None
+            _por(f_mom, l["mom"], linha, col_mom, pct)
+
+            # --- YoY: so com registro proprio. No residual nao da (faltaria o
+            # mercado de 12 meses atras menos os grupos de 12 meses atras), e o
+            # proprio montador ja devolve None ali.
+            f_yoy = (f'=IFERROR({xl_rowcol_to_cell(linha, 2)}*1000/'
+                     f'{base(t["ano"] - 1, t["mes"])}-1,"")') if base else None
+            _por(f_yoy, l["yoy"], linha, col_mom + 1, pct)
             linha += 1
         # mesma regra do e-mail: so o mes corrente e o MoM ficam pintados
         regra = {"type": "3_color_scale",
                  "min_color": "#F8696B", "mid_type": "num",
                  "mid_value": 0, "mid_color": "#FFFFFF",
                  "max_color": "#63BE7B"}
-        for k, pr in enumerate(t.get("periodos") or []):
-            if pr.get("tipo") == "mes":
-                ws.conditional_format(ini, 3 + k, linha - 1, 3 + k, dict(regra))
-        col_mom = 3 + len(t["colunas"])
-        ws.conditional_format(ini, col_mom, linha - 1, col_mom, dict(regra))
+        # O e-mail tira o Market da escala (ele e ordens de grandeza maior e
+        # achataria o resto). A planilha precisa tirar tambem, senao o mesmo
+        # numero sai com tom diferente nos dois (dono, 07/12/2026).
+        fim_cor = (linha_de[i_mkt] - 1) if i_mkt is not None else (linha - 1)
+        if fim_cor >= ini:
+            if k_mes is not None:
+                ws.conditional_format(ini, 3 + k_mes, fim_cor, 3 + k_mes,
+                                      dict(regra))
+            ws.conditional_format(ini, col_mom, fim_cor, col_mom, dict(regra))
         linha += 2
     ws.set_column(0, 0, 2)
     ws.set_column(1, 1, 26)
