@@ -72,7 +72,14 @@ fmt_pct = _p
 def tabela_html(t: dict, titulo: str) -> str:
     cols = t["colunas"]
     linhas = t["linhas"]
-    corpo = [l for l in linhas if l["rotulo"] != "Market"]
+    # Fora da escala: Market (o total) e o Others de topo (o residual). Os dois
+    # sao resultado dos outros, nao operadora — e o Others de topo e enorme
+    # (29.921 mil vidas), entao achatava a escala (dono, 07/12/2026). O "Others"
+    # DENTRO de um grupo continua valendo: ali ele e parte do grupo.
+    def _fora(l):
+        return l["rotulo"] == "Market" or l.get("residual")
+
+    corpo = [l for l in linhas if not _fora(l)]
     esc_na = [max((abs(l["net_adds"][i]) for l in corpo
                    if l["net_adds"][i] is not None), default=0)
               for i in range(len(cols))]
@@ -91,7 +98,10 @@ def tabela_html(t: dict, titulo: str) -> str:
     # herda o fundo e a que o Gmail/Outlook inverte no modo escuro, e o print
     # sai com rotulo cinza no meio de numero branco. Quem tem cor sobrescreve,
     # porque o `_cor` entra depois no mesmo style (dono, 04/10/2026).
-    td = ("padding:0 5px;font-size:11px;border:1px solid #e3e3e3;"
+    # So linha horizontal: a vertical picotava a tabela e nao ajudava a ler
+    # (dono, 07/12/2026).
+    td = ("padding:0 5px;font-size:11px;border-top:1px solid #e3e3e3;"
+          "border-bottom:1px solid #e3e3e3;"
           "text-align:right;white-space:nowrap;line-height:1.3;"
           f"background:#fff;color:{TINTA};")
     br = f"background:#fff;border:0;width:{L_RESPIRO}px;"   # respiro lateral
@@ -127,7 +137,7 @@ def tabela_html(t: dict, titulo: str) -> str:
         # Market e o total: fica FORA da escala de cor (ele ja era excluido do
         # calculo, mas a celula seguia pintada e saturava no verde cheio) e
         # ganha um fio preto em cima, separando-o do corpo (dono, 07/12/2026).
-        mkt = (idx == i_mkt)
+        mkt = _fora(l)
         # O fio vai na borda de BAIXO da linha anterior, nao na de cima do
         # Market: no colapso, com a mesma largura vence a celula de cima, entao
         # um border-top de 1px sumia atras do cinza do Others. 2px aparecia mas
@@ -362,29 +372,29 @@ def _aba_tabelas(wb, w, tabelas, n):
                            "bg_color": VINHO, "border": 1,
                            "border_color": "#FFFFFF", "align": "center",
                            "font_size": 9})
-    f_g = wb.add_format({"bold": True, "font_size": 9, "border": 1,
-                         "border_color": "#E3E3E3"})
+    GRADE = {"top": 1, "bottom": 1, "top_color": "#E3E3E3",
+             "bottom_color": "#E3E3E3"}        # so horizontal, como no e-mail
+    f_g = wb.add_format({"bold": True, "font_size": 9, **GRADE})
     # sub-linha em cinza, como no e-mail (CINZA)
-    f_i = wb.add_format({"font_size": 9, "indent": 2, "border": 1,
-                         "border_color": "#E3E3E3", "font_color": CINZA})
+    f_i = wb.add_format({"font_size": 9, "indent": 2, "font_color": CINZA,
+                         **GRADE})
     f_ng = wb.add_format({"bold": True, "num_format": "#,##0", "font_size": 9,
-                          "border": 1, "border_color": "#E3E3E3"})
-    f_ni = wb.add_format({"num_format": "#,##0", "font_size": 9, "border": 1,
-                          "border_color": "#E3E3E3", "font_color": CINZA})
+                          **GRADE})
+    f_ni = wb.add_format({"num_format": "#,##0", "font_size": 9,
+                          "font_color": CINZA, **GRADE})
     f_pg = wb.add_format({"bold": True, "num_format": "0.0%", "font_size": 9,
-                          "border": 1, "border_color": "#E3E3E3"})
-    f_pi = wb.add_format({"num_format": "0.0%", "font_size": 9, "border": 1,
-                          "border_color": "#E3E3E3", "font_color": CINZA})
+                          **GRADE})
+    f_pi = wb.add_format({"num_format": "0.0%", "font_size": 9,
+                          "font_color": CINZA, **GRADE})
     # Market: mesmas fontes, mais o fio preto em cima
-    f_g_m = wb.add_format({"bold": True, "font_size": 9, "border": 1,
-                           "border_color": "#E3E3E3", "top": 1,
-                           "top_color": "#000000"})
-    f_ng_m = wb.add_format({"bold": True, "num_format": "#,##0", "font_size": 9,
-                            "border": 1, "border_color": "#E3E3E3", "top": 1,
-                            "top_color": "#000000"})
-    f_pg_m = wb.add_format({"bold": True, "num_format": "0.0%", "font_size": 9,
-                            "border": 1, "border_color": "#E3E3E3", "top": 1,
-                            "top_color": "#000000"})
+    f_g_m = wb.add_format({"bold": True, "font_size": 9, **GRADE,
+                           "top": 1, "top_color": "#000000"})
+    f_ng_m = wb.add_format({"bold": True, "num_format": "#,##0",
+                            "font_size": 9, **GRADE,
+                            "top": 1, "top_color": "#000000"})
+    f_pg_m = wb.add_format({"bold": True, "num_format": "0.0%",
+                            "font_size": 9, **GRADE,
+                            "top": 1, "top_color": "#000000"})
     f_cab_e = wb.add_format({"bg_color": VINHO, "border": 1,
                              "border_color": "#FFFFFF", "align": "left",
                              "bold": True, "font_color": "#FFFFFF",
@@ -494,7 +504,12 @@ def _aba_tabelas(wb, w, tabelas, n):
         # O e-mail tira o Market da escala (ele e ordens de grandeza maior e
         # achataria o resto). A planilha precisa tirar tambem, senao o mesmo
         # numero sai com tom diferente nos dois (dono, 07/12/2026).
-        fim_cor = (linha_de[i_mkt] - 1) if i_mkt is not None else (linha - 1)
+        # A escala vai so ate antes do primeiro residual (o Others de topo) ou
+        # do Market, o que vier primeiro — os dois sao total, nao operadora.
+        i_corte = min([i for i, l in enumerate(lin_t)
+                       if l["rotulo"] == "Market" or l.get("residual")],
+                      default=None)
+        fim_cor = (linha_de[i_corte] - 1) if i_corte is not None else (linha - 1)
         if fim_cor >= ini:
             if k_mes is not None:
                 ws.conditional_format(ini, 3 + k_mes, fim_cor, 3 + k_mes,
