@@ -329,7 +329,13 @@ def excel(caminho: str, df_longo, tabelas=None):
 
     presentes = (set(df_longo["dimensao"].dropna()) if "dimensao" in df_longo
                  else set()) | {"Contratação"}
+    # `date_format` ALEM do datetime: a coluna guarda `datetime.date`, e nesse
+    # caso o pandas usa o date_format — que, sem isto, caia no padrao
+    # "YYYY-MM-DD". No Excel aquilo aparecia certo, mas a pre-visualizacao do
+    # WhatsApp lia o "DD" como DIA DO ANO e mostrava "2015-05-121" (dono,
+    # 07/12/2026).
     with pd.ExcelWriter(caminho, engine="xlsxwriter",
+                        date_format="mmm-yy",
                         datetime_format="mmm-yy") as w:
         wb = w.book
         f_cab = wb.add_format({"bold": True, "font_color": "#FFFFFF",
