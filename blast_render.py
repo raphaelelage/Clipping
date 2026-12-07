@@ -19,8 +19,9 @@ import re
 
 import blast_periodos as bp
 
-VERDE = (140, 214, 160)
-VERMELHO = (247, 150, 162)
+# Escala de 3 cores do Excel (dono, 07/12/2026): extremo forte, meio branco.
+VERDE = (99, 190, 123)        # #63BE7B
+VERMELHO = (248, 105, 107)    # #F8696B
 CINZA = "#4a4a4a"
 TINTA = "#222"            # cor do texto, sempre explicita — ver nota abaixo
 VINHO = "#9e1b32"
@@ -32,7 +33,9 @@ L_RESPIRO = 14          # coluna branca em cada lado
 def _cor(v, maxabs):
     if v is None or not maxabs:
         return ""
-    f = min(abs(v) / maxabs, 1.0) ** 0.42
+    # LINEAR, como o Excel interpola. O expoente 0,42 de 02/10/2026 pintava
+    # forte quem mal tinha se mexido, e o olho perdia o extremo de vista.
+    f = min(abs(v) / maxabs, 1.0)
     r, g, b = VERDE if v > 0 else VERMELHO
     return (f"background:rgb({int(255 + (r - 255) * f)},"
             f"{int(255 + (g - 255) * f)},{int(255 + (b - 255) * f)});")
@@ -40,11 +43,20 @@ def _cor(v, maxabs):
 
 def _n(v):
     """Milhar com virgula, decimal com ponto. Conta que nao fecha vira n.a."""
-    return "n.a." if v is None else f"{v:,.0f}"
+    if v is None:
+        return "n.a."
+    if round(v) == 0:
+        v = 0                  # senao -0,4 sai como "-0", que nao existe
+    return f"{v:,.0f}"
 
 
 def _p(v):
-    return "n.a." if v is None else f"{v * 100:.1f}%"
+    if v is None:
+        return "n.a."
+    pct = v * 100
+    if round(pct, 1) == 0:
+        pct = 0                # evita "-0.0%"
+    return f"{pct:.1f}%"
 
 
 # Publicos para o blast_textos: o rascunho de WhatsApp vai junto com o print da
@@ -343,9 +355,9 @@ def _aba_tabelas(wb, w, tabelas, n):
             linha += 1
         # mesma regra do e-mail: so o mes corrente e o MoM ficam pintados
         regra = {"type": "3_color_scale",
-                 "min_color": "#F796A2", "mid_type": "num",
+                 "min_color": "#F8696B", "mid_type": "num",
                  "mid_value": 0, "mid_color": "#FFFFFF",
-                 "max_color": "#8CD6A0"}
+                 "max_color": "#63BE7B"}
         for k, pr in enumerate(t.get("periodos") or []):
             if pr.get("tipo") == "mes":
                 ws.conditional_format(ini, 3 + k, linha - 1, 3 + k, dict(regra))
