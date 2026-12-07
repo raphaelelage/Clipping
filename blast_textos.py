@@ -431,7 +431,9 @@ _M1 = """Bom dia!
 
 - ODPV {odonto ODPV verbo Mês | adicionou | perdeu} {odonto ODPV net_adds Mês mod}k vidas no mês.
 
-Qualquer dúvida, estamos à disposição."""
+Qualquer dúvida, estamos à disposição.
+
+Caso queira que enviamos a nossa base de dados preliminar, nos avise!"""
 
 _M2 = """Bom dia!
 
@@ -453,7 +455,9 @@ _M2 = """Bom dia!
 
 - ODPV {odonto ODPV verbo QTD | ganhou | perdeu} {odonto ODPV net_adds QTD mod}k vidas no {rotulo QTD} ({odonto ODPV net_adds Mês sinal}k no mês). Notamos que os dados de beneficiários passaram a ser consolidados na Mediservice.
 
-Qualquer dúvida, estamos à disposição."""
+Qualquer dúvida, estamos à disposição.
+
+Caso queira que enviamos a nossa base de dados preliminar, nos avise!"""
 
 _M3 = """Bom dia!
 
@@ -475,7 +479,9 @@ _M3 = """Bom dia!
 
 - ODPV {odonto ODPV verbo Trimestre | ganhou | perdeu} {odonto ODPV net_adds Trimestre mod}k vidas no {rotulo Trimestre} ({odonto ODPV net_adds Mês sinal}k no mês).
 
-Qualquer dúvida, estamos à disposição."""
+Qualquer dúvida, estamos à disposição.
+
+Caso queira que enviamos a nossa base de dados preliminar, nos avise!"""
 
 MODELOS_PADRAO = {"1": _M1, "2": _M2, "3": _M3}
 
