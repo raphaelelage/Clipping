@@ -122,15 +122,21 @@ def tabela_html(t: dict, titulo: str) -> str:
         peso = "font-weight:bold;" if topo else ""
         recuo = "" if topo else "padding-left:20px;"
         cor_txt = "" if topo else f"color:{CINZA};"
+        # Market e o total: fica FORA da escala de cor (ele ja era excluido do
+        # calculo, mas a celula seguia pintada e saturava no verde cheio) e
+        # ganha um fio preto em cima, separando-o do corpo (dono, 07/12/2026).
+        mkt = l["rotulo"] == "Market"
+        fio = "border-top:1px solid #000;" if mkt else ""
         o.append(f'<tr><td style="{br}"></td>'
-                 f'<td style="{td}text-align:left;{peso}{recuo}{cor_txt}">'
+                 f'<td style="{td}{fio}text-align:left;{peso}{recuo}{cor_txt}">'
                  f'{l["rotulo"]}</td>')
-        o.append(f'<td style="{td}{peso}">{_n(l["lives"])}</td>')
+        o.append(f'<td style="{td}{fio}{peso}">{_n(l["lives"])}</td>')
         for i, v in enumerate(l["net_adds"]):
-            pinta = _cor(v, esc_na[i]) if i in so_cor else ""
-            o.append(f'<td style="{td}{peso}{pinta}">{_n(v)}</td>')
-        o.append(f'<td style="{td}{peso}{_cor(l["mom"], esc_mom)}">{_p(l["mom"])}</td>')
-        o.append(f'<td style="{td}{peso}">{_p(l["yoy"])}</td>'
+            pinta = _cor(v, esc_na[i]) if (i in so_cor and not mkt) else ""
+            o.append(f'<td style="{td}{fio}{peso}{pinta}">{_n(v)}</td>')
+        pinta_mom = "" if mkt else _cor(l["mom"], esc_mom)
+        o.append(f'<td style="{td}{fio}{peso}{pinta_mom}">{_p(l["mom"])}</td>')
+        o.append(f'<td style="{td}{fio}{peso}">{_p(l["yoy"])}</td>'
                  f'<td style="{br}"></td></tr>')
     o.append("</table>")
     return "".join(o)
@@ -362,6 +368,16 @@ def _aba_tabelas(wb, w, tabelas, n):
                           "border": 1, "border_color": "#E3E3E3"})
     f_pi = wb.add_format({"num_format": "0.0%", "font_size": 9, "border": 1,
                           "border_color": "#E3E3E3", "font_color": CINZA})
+    # Market: mesmas fontes, mais o fio preto em cima
+    f_g_m = wb.add_format({"bold": True, "font_size": 9, "border": 1,
+                           "border_color": "#E3E3E3", "top": 1,
+                           "top_color": "#000000"})
+    f_ng_m = wb.add_format({"bold": True, "num_format": "#,##0", "font_size": 9,
+                            "border": 1, "border_color": "#E3E3E3", "top": 1,
+                            "top_color": "#000000"})
+    f_pg_m = wb.add_format({"bold": True, "num_format": "0.0%", "font_size": 9,
+                            "border": 1, "border_color": "#E3E3E3", "top": 1,
+                            "top_color": "#000000"})
     f_cab_e = wb.add_format({"bg_color": VINHO, "border": 1,
                              "border_color": "#FFFFFF", "align": "left",
                              "bold": True, "font_color": "#FFFFFF",
@@ -426,9 +442,11 @@ def _aba_tabelas(wb, w, tabelas, n):
             # igual ao do medico. Com o filtro, a formula dava zero.
             seg_l = None if regs == ["MERCADO"] else segm
             base = _base_sumifs(rot, regs, n, segmento=seg_l)
-            cel = f_ng if topo else f_ni
-            pct = f_pg if topo else f_pi
-            ws.write(linha, 1, l["rotulo"], f_g if topo else f_i)
+            e_mkt = (i == i_mkt)
+            cel = (f_ng_m if e_mkt else f_ng) if topo else f_ni
+            pct = (f_pg_m if e_mkt else f_pg) if topo else f_pi
+            ws.write(linha, 1, l["rotulo"],
+                     (f_g_m if e_mkt else f_g) if topo else f_i)
 
             # --- Lives
             f_lives = (f"={base(t['ano'], t['mes'])}/1000" if base
