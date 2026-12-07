@@ -126,7 +126,10 @@ def tabela_html(t: dict, titulo: str) -> str:
         # calculo, mas a celula seguia pintada e saturava no verde cheio) e
         # ganha um fio preto em cima, separando-o do corpo (dono, 07/12/2026).
         mkt = l["rotulo"] == "Market"
-        fio = "border-top:1px solid #000;" if mkt else ""
+        # 2px, nao 1: com border-collapse duas bordas de MESMA largura
+        # empatam e vence a da celula de cima (a cinza do Others), e o
+        # fio preto sumia. Mais largo ganha sempre (dono, 07/12/2026).
+        fio = "border-top:2px solid #000;" if mkt else ""
         o.append(f'<tr><td style="{br}"></td>'
                  f'<td style="{td}{fio}text-align:left;{peso}{recuo}{cor_txt}">'
                  f'{l["rotulo"]}</td>')
