@@ -61,7 +61,12 @@ def tabela_html(t: dict, titulo: str) -> str:
                    if l["net_adds"][i] is not None), default=0)
               for i in range(len(cols))]
     esc_mom = max((abs(l["mom"]) for l in corpo if l["mom"] is not None), default=0)
-    esc_yoy = max((abs(l["yoy"]) for l in corpo if l["yoy"] is not None), default=0)
+    # Pintar SO o mes corrente e o MoM (dono, 07/12/2026): com todas as colunas
+    # coloridas a tabela vira um vitral e o olho nao acha o que mudou agora.
+    # O "mes" e achado pelo tipo do periodo, nao pela posicao — a ordem das
+    # colunas e configuravel na aba Colunas.
+    so_cor = {i for i, pr in enumerate(t.get("periodos") or [])
+              if pr.get("tipo") == "mes"}
 
     th = ("padding:1px 5px;font-size:11px;font-weight:bold;color:#fff;"
           f"background:{VINHO};border:1px solid #fff;text-align:center;"
@@ -106,9 +111,10 @@ def tabela_html(t: dict, titulo: str) -> str:
                  f'{l["rotulo"]}</td>')
         o.append(f'<td style="{td}{peso}">{_n(l["lives"])}</td>')
         for i, v in enumerate(l["net_adds"]):
-            o.append(f'<td style="{td}{peso}{_cor(v, esc_na[i])}">{_n(v)}</td>')
+            pinta = _cor(v, esc_na[i]) if i in so_cor else ""
+            o.append(f'<td style="{td}{peso}{pinta}">{_n(v)}</td>')
         o.append(f'<td style="{td}{peso}{_cor(l["mom"], esc_mom)}">{_p(l["mom"])}</td>')
-        o.append(f'<td style="{td}{peso}{_cor(l["yoy"], esc_yoy)}">{_p(l["yoy"])}</td>'
+        o.append(f'<td style="{td}{peso}">{_p(l["yoy"])}</td>'
                  f'<td style="{br}"></td></tr>')
     o.append("</table>")
     return "".join(o)
@@ -335,11 +341,16 @@ def _aba_tabelas(wb, w, tabelas, n):
             ws.write(linha, base, l["mom"], f_pg if topo else f_pi)
             ws.write(linha, base + 1, l["yoy"], f_pg if topo else f_pi)
             linha += 1
-        ws.conditional_format(ini, 3, linha - 1, 3 + len(t["colunas"]) + 1,
-                              {"type": "3_color_scale",
-                               "min_color": "#F796A2", "mid_type": "num",
-                               "mid_value": 0, "mid_color": "#FFFFFF",
-                               "max_color": "#8CD6A0"})
+        # mesma regra do e-mail: so o mes corrente e o MoM ficam pintados
+        regra = {"type": "3_color_scale",
+                 "min_color": "#F796A2", "mid_type": "num",
+                 "mid_value": 0, "mid_color": "#FFFFFF",
+                 "max_color": "#8CD6A0"}
+        for k, pr in enumerate(t.get("periodos") or []):
+            if pr.get("tipo") == "mes":
+                ws.conditional_format(ini, 3 + k, linha - 1, 3 + k, dict(regra))
+        col_mom = 3 + len(t["colunas"])
+        ws.conditional_format(ini, col_mom, linha - 1, col_mom, dict(regra))
         linha += 2
     ws.set_column(0, 0, 2)
     ws.set_column(1, 1, 26)
