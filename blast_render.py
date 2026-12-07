@@ -77,7 +77,9 @@ def tabela_html(t: dict, titulo: str) -> str:
     # (29.921 mil vidas), entao achatava a escala (dono, 07/12/2026). O "Others"
     # DENTRO de um grupo continua valendo: ali ele e parte do grupo.
     def _fora(l):
-        return l["rotulo"] == "Market" or l.get("residual")
+        # Nenhum "Others" entra na cor — nem o de topo nem os de dentro dos
+        # grupos. Todos sao residuo ("o que sobrou"), nao operadora.
+        return (l["rotulo"] in ("Market", "Others") or l.get("residual"))
 
     corpo = [l for l in linhas if not _fora(l)]
     esc_na = [max((abs(l["net_adds"][i]) for l in corpo
@@ -504,17 +506,31 @@ def _aba_tabelas(wb, w, tabelas, n):
         # O e-mail tira o Market da escala (ele e ordens de grandeza maior e
         # achataria o resto). A planilha precisa tirar tambem, senao o mesmo
         # numero sai com tom diferente nos dois (dono, 07/12/2026).
-        # A escala vai so ate antes do primeiro residual (o Others de topo) ou
-        # do Market, o que vier primeiro — os dois sao total, nao operadora.
-        i_corte = min([i for i, l in enumerate(lin_t)
-                       if l["rotulo"] == "Market" or l.get("residual")],
-                      default=None)
-        fim_cor = (linha_de[i_corte] - 1) if i_corte is not None else (linha - 1)
-        if fim_cor >= ini:
-            if k_mes is not None:
-                ws.conditional_format(ini, 3 + k_mes, fim_cor, 3 + k_mes,
-                                      dict(regra))
-            ws.conditional_format(ini, col_mom, fim_cor, col_mom, dict(regra))
+        # Market e qualquer "Others" ficam de fora. Como os Others ficam no MEIO
+        # da tabela, a faixa deixa de ser continua: xlsxwriter aceita varias de
+        # uma vez por `multi_range` (dono, 07/12/2026).
+        def _faixas(col):
+            linhas_ok = [linha_de[i] for i, l in enumerate(lin_t)
+                         if l["rotulo"] not in ("Market", "Others")
+                         and not l.get("residual")]
+            if not linhas_ok:
+                return None
+            blocos, ini_b, ant = [], linhas_ok[0], linhas_ok[0]
+            for r in linhas_ok[1:]:
+                if r != ant + 1:
+                    blocos.append((ini_b, ant))
+                    ini_b = r
+                ant = r
+            blocos.append((ini_b, ant))
+            return " ".join(f"{xl_rowcol_to_cell(a, col, True, True)}:"
+                            f"{xl_rowcol_to_cell(b, col, True, True)}"
+                            for a, b in blocos)
+
+        for col in ([3 + k_mes] if k_mes is not None else []) + [col_mom]:
+            mr = _faixas(col)
+            if mr:
+                ws.conditional_format(mr.split()[0], dict(regra,
+                                                          multi_range=mr))
         linha += 2
     ws.set_column(0, 0, 2)
     ws.set_column(1, 1, 26)
