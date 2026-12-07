@@ -433,7 +433,7 @@ _M1 = """Bom dia!
 
 Qualquer dúvida, estamos à disposição.
 
-Caso queira que enviamos a nossa base de dados preliminar, nos avise!"""
+Caso queira que enviemos a nossa base de dados preliminar, nos avise!"""
 
 _M2 = """Bom dia!
 
@@ -457,7 +457,7 @@ _M2 = """Bom dia!
 
 Qualquer dúvida, estamos à disposição.
 
-Caso queira que enviamos a nossa base de dados preliminar, nos avise!"""
+Caso queira que enviemos a nossa base de dados preliminar, nos avise!"""
 
 _M3 = """Bom dia!
 
@@ -481,7 +481,7 @@ _M3 = """Bom dia!
 
 Qualquer dúvida, estamos à disposição.
 
-Caso queira que enviamos a nossa base de dados preliminar, nos avise!"""
+Caso queira que enviemos a nossa base de dados preliminar, nos avise!"""
 
 MODELOS_PADRAO = {"1": _M1, "2": _M2, "3": _M3}
 
