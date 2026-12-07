@@ -117,7 +117,9 @@ def tabela_html(t: dict, titulo: str) -> str:
              + f'<th style="{th}">MoM</th><th style="{th}">YoY</th>'
              f'<td style="{br}"></td></tr>')
 
-    for l in linhas:
+    i_mkt = next((i for i, l in enumerate(linhas)
+                  if l["rotulo"] == "Market"), None)
+    for idx, l in enumerate(linhas):
         topo = l["nivel"] == 0
         peso = "font-weight:bold;" if topo else ""
         recuo = "" if topo else "padding-left:20px;"
@@ -125,11 +127,13 @@ def tabela_html(t: dict, titulo: str) -> str:
         # Market e o total: fica FORA da escala de cor (ele ja era excluido do
         # calculo, mas a celula seguia pintada e saturava no verde cheio) e
         # ganha um fio preto em cima, separando-o do corpo (dono, 07/12/2026).
-        mkt = l["rotulo"] == "Market"
-        # 2px, nao 1: com border-collapse duas bordas de MESMA largura
-        # empatam e vence a da celula de cima (a cinza do Others), e o
-        # fio preto sumia. Mais largo ganha sempre (dono, 07/12/2026).
-        fio = "border-top:2px solid #000;" if mkt else ""
+        mkt = (idx == i_mkt)
+        # O fio vai na borda de BAIXO da linha anterior, nao na de cima do
+        # Market: no colapso, com a mesma largura vence a celula de cima, entao
+        # um border-top de 1px sumia atras do cinza do Others. 2px aparecia mas
+        # ficava pesado; assim fica 1px e desenha (dono, 07/12/2026).
+        fio = ("border-bottom:1px solid #000;"
+               if (i_mkt is not None and idx == i_mkt - 1) else "")
         o.append(f'<tr><td style="{br}"></td>'
                  f'<td style="{td}{fio}text-align:left;{peso}{recuo}{cor_txt}">'
                  f'{l["rotulo"]}</td>')
